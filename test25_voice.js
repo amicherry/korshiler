@@ -9,13 +9,13 @@ const {chromium}=require('playwright'); const fs=require('fs');
    const bad=[]; for (const lang of ['kz','ru']) { LANG=lang; for (const r of rows) { const t=(lang==='kz'?r[5]:r[6]).replace(/\{f\}/g,'5').replace(/\{up\}/g,'1 000 ₸').replace(/\{op\}/g,'Kcell'); const id=voiceId(t); if (id!==r[0] && !(id && rows.find(x=>x[0]===id && (lang==='kz'?x[5]:x[6])===(lang==='kz'?r[5]:r[6])))) bad.push(lang+':'+r[0]+'→'+id); } }
    // что реально звучит в туре
    const heard={hit:0,miss:[]}; const said=[];
-   say = async(t)=>{ said.push(String(t)); }; sayPage = async()=>{}; wait = async()=>{}; tweenDoor = async()=>{}; toast=()=>{}; pop=()=>{};
+   say = async(t)=>{ said.push([String(t), !!DLG.hero]); }; sayPage = async()=>{}; wait = async()=>{}; tweenDoor = async()=>{}; toast=()=>{}; pop=()=>{};
    let R0=null; ask = async(m)=>{ const ks=m.map(x=>x.k); return Math.floor(Math.random()*ks.length); };
    const out={};
    for (const lang of ['ru','kz']) { LANG=lang; for (const id of ['L1','L2','L4']) { for (let s=0;s<3;s++) { SAVE.trust={}; go('tour',{tour:id,skipInter:true}); const sc=scenes.tour; sc.walkTo=async x=>{sc.hero.x=x;};
      for (const r of Object.values(sc.res)) { said.length=0; await sc.visit(r); sc.busy=false; DLG.open=false;
-       for (const t of said) { if (/^\d|Кв\.|Пәт/.test(t)) continue; voiceId(t) ? heard.hit++ : heard.miss.push(r.arch+': '+t.slice(0,60)); } } sc.over=true; } } }
+       for (const [t,hero] of said) { if (/^\d|Кв\.|Пәт/.test(t)) continue; voiceId(t, hero, hero ? null : r.arch) ? heard.hit++ : heard.miss.push((hero?'hero':r.arch)+': '+t.slice(0,60)); } } sc.over=true; } } }
    const top={}; for (const m of heard.miss) { const a=m.split(':')[0]; top[a]=(top[a]||0)+1; }
    return { bad: bad.slice(0,10), nBad: bad.length, hit: heard.hit, miss: heard.miss.length, byArch: top, sample: [...new Set(heard.miss.map(m=>m.replace(/\d+/g,'N')))].sort() };
  }, rows);
- fs.writeFileSync('voice/bez_ozvuchki.txt', 'Реплики, которых нет в voice_lines.csv (звучат «писком»):\n'+res.sample.join('\n')+'\n'); delete res.sample; console.log(JSON.stringify(res)); console.log('errors', errs.slice(0,3)); await b.close(); })();
+ fs.writeFileSync('voice/bez_ozvuchki.txt', 'Реплики без озвучки (нет в таблицах voice/*.csv) (звучат «писком»):\n'+res.sample.join('\n')+'\n'); delete res.sample; console.log(JSON.stringify(res)); console.log('errors', errs.slice(0,3)); await b.close(); })();
