@@ -338,7 +338,7 @@ scenes.quiz = {
     if (this.state === 'end') return; this.state = 'end'; setTouch({});
     const sec = Math.round((Date.now() - this.startedAt) / 1000), ratio = this.total ? this.first / this.total : 0, title = ratio >= (this.cfg.titleThreshold ?? .8);
     let res = { coins: this.coins, badge: title ? 'zhkh_expert' : null, offline: true };
-    try { res = await API.quizFinish({ tourId: this.tourId, firstTry: this.first, second: this.second, hardFirst: this.hardFirst, total: this.total, wrong: this.wrong, trips: this.trips || 0, seconds: sec }); HOUSE_STATE = await API.house(); SAVE.coins = HOUSE_STATE.coins; } catch (e) {}
+    try { res = await API.quizFinish({ tourId: this.tourId, firstTry: this.first, second: this.second, hardFirst: this.hardFirst, total: this.total, wrong: this.wrong, trips: this.trips || 0, seconds: sec }); HOUSE_STATE = await API.house(); SAVE.coins = HOUSE_STATE.coins; achShow(res.achievements, 1500); } catch (e) {}
     // ≥ 80 % верных с первой попытки в квизе тура — +1 «дожатие» у Енота в этом туре
     if (this.tourId && ratio >= .8) { SAVE.quizBonus = SAVE.quizBonus || {}; SAVE.quizBonus[this.tourId] = true; }
     if (this.tourId) { SAVE.quizDone = SAVE.quizDone || {}; SAVE.quizDone[this.tourId] = Math.max(SAVE.quizDone[this.tourId] || 0, Math.round(ratio * 100)); }

@@ -6,6 +6,14 @@
 let USER = null, SAVE = null;
 const DEFAULT_LOOK = { body: 'm', bottom: 'pants', skin: '#e3ad86', hair: 'short', hairCol: '#2b2420', top: 'hoodie', topCol: '#2f8577', hat: null };
 function persist() { API.save(SAVE).catch(() => toast(L(UI.tipT), L(UI.netSaveFail), 2400)); }
+// новые достижения от сервера — по очереди тостами (в Telegram их присылает сам сервер)
+const ACH_Q = []; let achBusy = false;
+function achShow(ids, delay = 0) {
+  for (const id of ids || []) { const a = ACH.find(x => x.id === id); if (a) ACH_Q.push(a); }
+  if (achBusy || !ACH_Q.length) return; achBusy = true;
+  setTimeout(function next() { const a = ACH_Q.shift(); if (!a) { achBusy = false; return; }
+    toast(L(UI.achNew), L(a), 3600); setTimeout(next, 3900); }, delay);
+}
 const NEW_SAVE = () => ({ created: false, coins: 0, tours: {}, trust: {} });
 // индикатор связи с сервером: крутится в углу, пока идёт запрос дольше 0,3 с
 let netShownAt = 0;
@@ -976,6 +984,7 @@ scenes.tour = {
       const n = this.signatures(), against = this.against(), ab = this.abstained(), out = voteOutcome(this.tour, n, against, ab);
       result = { signatures: n, own: n, against, abstain: ab, turnout: out.turnout, need: out.need, success: out.ok, coins: 0, score: null, offline: true };
     }
+    achShow(result.achievements, 2600);
     const T = this.tour.id, prev = SAVE.tours[T] || { tries: 0, best: 0, done: false };
     SAVE.tours[T] = { tries: prev.tries + 1, best: Math.max(prev.best, result.signatures), done: prev.done || result.success };
     if (result.totalCoins != null) SAVE.coins = result.totalCoins; persist();
@@ -1378,17 +1387,27 @@ scenes.leaderboard = {
   enter(d) { this.from = d && d.from; this.scope = 'house'; this.fetch(); setTouch({ act: L(UI.back) }); },
   fetch() {
     this.data = null; this.err = false; const scope = this.scope;
+    if (scope === 'ach') { API.achievements().then(r => { if (this.scope === 'ach') this.data = r; }).catch(() => { this.err = true; }); return; }
     API.leaderboard(scope).then(r => { if (this.scope === scope) this.data = r; }).catch(() => { this.err = true; });
   },
-  update() { if (hit('act') || hit('back')) irisTo(W / 2, 200, () => go('title')); { const dd = hit('left') ? 2 : hit('right') ? 1 : 0; if (dd) { const o = ['house', 'complex', 'city']; this.scope = o[(o.indexOf(this.scope) + dd) % 3]; this.fetch(); } } },
+  update() { if (hit('act') || hit('back')) irisTo(W / 2, 200, () => go('title')); { const dd = hit('left') ? 2 : hit('right') ? 1 : 0; if (dd) { if (this.scope !== 'ach') { const o = ['house', 'complex', 'city']; this.scope = o[(o.indexOf(this.scope) + dd) % 3]; } this.fetch(); } } },
   draw(dt) {
     drawNight(dt);
     frameBox(60, 10, 280, 206);
+    const D = this.data;
+    if (this.scope === 'ach') {
+      text(L(UI.achTitle), W / 2, 20, { align: 'center', col: '#f4f3ee' });
+      if (button(L(UI.back), W / 2, 196, 'alt')) { this.scope = 'house'; this.fetch(); }
+      if (D && !this.err) this.drawAch(D);
+      else if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
+      else text('…', W / 2, 100, { align: 'center', col: '#8792ad' });
+      return;
+    }
     text(L(UI.rating), W / 2, 20, { align: 'center', col: '#f4f3ee' });
     for (const [sc, lbl, cx] of [['house', UI.tabHouse, 118], ['complex', UI.tabComplex, 200], ['city', UI.tabCity, 282]])
       if (button(L(lbl), cx, 34, this.scope === sc ? 'primary' : 'off', { w: 80 }) && this.scope !== sc) { this.scope = sc; this.fetch(); }
-    const D = this.data;
-    if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
+    if (false) {}
+    else if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
     else if (!D) text('…', W / 2, 100, { align: 'center', col: '#8792ad' });
     else {
       if (USER.guest) wrapText(L(UI.guestNote), 260, 6).slice(0, 2).forEach((l, i) => text(l, W / 2, 53 + i * 7, { align: 'center', col: '#8792ad', size: 6 }));
@@ -1405,7 +1424,24 @@ scenes.leaderboard = {
       if (D.mine && !meIn) { text('···', W / 2, 68 + top.length * 14 - 3, { align: 'center', col: '#55607c' }); row(D.mine, 68 + top.length * 14 + 6); }
       if (!D.mine) text(L(UI.noScore), W / 2, 186, { align: 'center', col: '#8792ad', size: 6 });
     }
-    if (button(L(UI.back), W / 2, 196, 'alt')) irisTo(W / 2, 204, () => go(this.from === 'result' ? 'title' : 'title'));
+    if (button(L(UI.back), W / 2 - 48, 196, 'alt', { w: 88 })) irisTo(W / 2, 204, () => go('title'));
+    if (button(L(UI.tabAch), W / 2 + 48, 196, 'primary', { w: 88 })) { this.scope = 'ach'; this.fetch(); }
+  },
+  // жетістіктер: 2 колонки по 6, открытые — золотая медаль, закрытые — серые
+  drawAch(D) {
+    const got = new Set((D.achievements || []).map(a => a.id));
+    text(L(UI.achCount).replace('{n}', got.size).replace('{m}', ACH.length), W / 2, 31, { align: 'center', col: '#9fd9c2', size: 6 });
+    ACH.forEach((a, i) => {
+      const x = 70 + (i % 2) * 132, y = 41 + Math.floor(i / 2) * 23, on = got.has(a.id);
+      rect(x, y, 128, 21, on ? 'rgba(242,201,76,.12)' : 'rgba(255,255,255,.04)');
+      // медаль 10×10: лента + круг
+      rect(x + 4, y + 2, 2, 4, on ? '#ff6a45' : '#3a4258'); rect(x + 8, y + 2, 2, 4, on ? '#2f8577' : '#3a4258');
+      rect(x + 3, y + 6, 8, 8, on ? '#f2c94c' : '#4a5470'); rect(x + 5, y + 8, 4, 4, on ? '#fff1b0' : '#5c6784');
+      let t = L(a); while (textW(t, 6) > 110 && t.length > 4) t = t.slice(0, -2).trimEnd() + '…';
+      text(t, x + 15, y + 2, { col: on ? '#f4f3ee' : '#8792ad', size: 6 });
+      wrapText(L({ kz: a.dkz, ru: a.dru }), 110, 5).slice(0, 2).forEach((l, k) => text(l, x + 15, y + 9 + k * 6, { col: on ? '#cfd6e4' : '#55607c', size: 5 }));
+    });
+    if (TG && !USER.guest) text(L(UI.achTg), W / 2, 182, { align: 'center', col: D.tgWrite ? '#9fd9c2' : '#8792ad', size: 6 });
   },
 };
 

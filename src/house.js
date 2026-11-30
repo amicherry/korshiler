@@ -348,7 +348,7 @@ scenes.house = {
       this.anim = { id, t: 0 }; this.sel = null; sfx.stamp();
       setTimeout(() => { HOUSE_STATE = h; SAVE.coins = h.coins; persist(); }, 1300);
       const p = PROBLEMS.find(x => x.id === id);
-      setTimeout(() => { toast(L(UI.tipT), p ? L(UI.hFixedToast).replace('{p}', L(p.name)) : L(UI.hDecorToast), 3600); this.anim = null; }, 2800);
+      setTimeout(() => { toast(L(UI.tipT), p ? L(UI.hFixedToast).replace('{p}', L(p.name)) : L(UI.hDecorToast), 3600); this.anim = null; achShow(h.achievements, 3900); }, 2800);
     } catch (e) { toast(L(UI.tipT), L(e.code === 'no_money' ? UI.hNoMoney : UI.netFail), 2600); }
     this.busy = false;
   },

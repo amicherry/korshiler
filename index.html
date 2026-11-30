@@ -699,6 +699,8 @@ const UI = {
   rRetry:     { kz: 'Көршілер есінде сақтайды: келесі жолы оңайырақ болады.', ru: 'Соседи запомнят разговор: в следующий раз будет проще.' },
   rating:     { kz: 'РЕЙТИНГ', ru: 'РЕЙТИНГ' },
   tabComplex: { kz: 'МЕНІҢ ЖК', ru: 'МОЙ ЖК' }, tabCity: { kz: 'ҚАЛА', ru: 'ГОРОД' },
+  tabAch: { kz: 'ЖЕТІСТІК', ru: 'НАГРАДЫ' }, achTitle: { kz: 'ЖЕТІСТІКТЕР', ru: 'ДОСТИЖЕНИЯ' }, achNew: { kz: 'Жаңа жетістік!', ru: 'Новое достижение!' }, achCount: { kz: 'Ашылды: {n} / {m}', ru: 'Открыто: {n} / {m}' },
+  achTg: { kz: 'Жаңа жетістіктер Telegram-ға келеді', ru: 'Новые достижения приходят в Telegram' },
   you:        { kz: 'сіз', ru: 'вы' },
   noScore:    { kz: 'Сізде әлі ұпай жоқ — турды ойнаңыз!', ru: 'У вас ещё нет очков — сыграйте тур!' },
   guestMode:  { kz: 'Қонақ режимі', ru: 'Гостевой режим' },
@@ -895,6 +897,34 @@ const BADGES = {
   lift_approved:         { kz: 'Жаңа лифт', ru: 'Новый лифт' },
   all_tours:             { kz: 'Барлық тур өтті', ru: 'Прошёл все туры' },
 };
+
+// ЖЕТІСТІКТЕР / ДОСТИЖЕНИЯ. Открывает сервер (условия — в docs/SERVER_API.md, раздел 8а), он же присылает их игроку в Telegram.
+// Тексты написаны в игре — НА СОГЛАСОВАНИЕ Виталию (docs/NA_SOGLASOVANIE.md)
+const ACH = [
+  { id: 'first_yes',   kz: 'Бірінші «иә»',       ru: 'Первое «за»',          dkz: 'Көршінің алғашқы қолын алдың',        dru: 'Получил первую подпись соседа' },
+  { id: 'first_win',   kz: 'Бірінші жеңіс',      ru: 'Первая победа',        dkz: 'Жиналыста алғаш рет шешім қабылданды', dru: 'Собрание впервые приняло решение' },
+  { id: 'chairman',    kz: 'Төраға',             ru: 'Председатель',         dkz: 'Сені үй төрағасы етіп сайлады',        dru: 'Тебя избрали председателем дома' },
+  { id: 'digital_10',  kz: 'Цифрлы көрші',       ru: 'Цифровой сосед',       dkz: '10 көрші E-KNOT арқылы дауыс берді',    dru: '10 соседей проголосовали через E-KNOT' },
+  { id: 'digital_50',  kz: 'Онлайн үй',          ru: 'Онлайн-дом',           dkz: '50 көрші E-KNOT арқылы дауыс берді',    dru: '50 соседей проголосовали через E-KNOT' },
+  { id: 'no_against',  kz: 'Бірауыздан',         ru: 'Единогласно',          dkz: 'Жиналыста бірде-бір «қарсы» болмады',  dru: 'Собрание без единого «против»' },
+  { id: 'fast',        kz: 'Лифттен жылдам',     ru: 'Быстрее лифта',        dkz: 'Жиналысты 3 минуттан тез жеңдің',       dru: 'Выиграл собрание быстрее 3 минут' },
+  { id: 'quiz_perfect',ic: '?', kz: 'Қатесіз',            ru: 'Без ошибок',           dkz: 'Квиздің бәріне бірден дұрыс жауап',     dru: 'Весь квиз верно с первой попытки' },
+  { id: 'quiz_all',    kz: 'ТКШ білгірі',        ru: 'Знаток ЖКХ',           dkz: 'Барлық 7 квизді өттің',                 dru: 'Прошёл все 7 квизов' },
+  { id: 'first_fix',   kz: 'Бірінші жөндеу',     ru: 'Первый ремонт',        dkz: 'Үйде алғашқы жөндеу жасалды',          dru: 'В доме сделан первый ремонт' },
+  { id: 'decor_3',     kz: 'Жайлы аула',         ru: 'Уютный двор',          dkz: 'Үйге 3 безендіру қойдың',              dru: 'Поставил 3 украшения для дома' },
+  { id: 'all_tours',   kz: 'Күрделі жөндеу',     ru: 'Капремонт',            dkz: 'Барлық 7 жиналыс өтті',                 dru: 'Пройдены все 7 собраний' },
+];
+// сообщение бота при новом достижении ({t} — название, {d} — описание). НА СОГЛАСОВАНИЕ
+const ACH_MSG = {
+  kz: '🏆 Жаңа жетістік: {t}\n{d}\n\nОйынды жалғастыру: https://t.me/korshiler_game_bot/play',
+  ru: '🏆 Новое достижение: {t}\n{d}\n\nПродолжить игру: https://t.me/korshiler_game_bot/play',
+};
+const achText = (a, lang) => ACH_MSG[lang === 'ru' ? 'ru' : 'kz'].replace('{t}', lang === 'ru' ? a.ru : a.kz).replace('{d}', lang === 'ru' ? a.dru : a.dkz);
+// несколько сразу (после тура их бывает 3–5) — одним сообщением, чтобы бот не спамил
+const ACH_MSG_MANY = { kz: '🏆 Жаңа жетістіктер ({n}):\n{list}\n\nОйынды жалғастыру: https://t.me/korshiler_game_bot/play',
+                       ru: '🏆 Новые достижения ({n}):\n{list}\n\nПродолжить игру: https://t.me/korshiler_game_bot/play' };
+const achTextMany = (as, lang) => as.length === 1 ? achText(as[0], lang)
+  : ACH_MSG_MANY[lang === 'ru' ? 'ru' : 'kz'].replace('{n}', as.length).replace('{list}', as.map(a => '• ' + (lang === 'ru' ? a.ru + ' — ' + a.dru : a.kz + ' — ' + a.dkz)).join('\n'));
 
 const PROBLEMS = [
   // обычный ремонт — председатель сам, за счёт сметы (без собрания). Цены — в тенге (решение 21.11.2026)
@@ -2571,7 +2601,8 @@ const MockServer = (() => {
   const DB_KEY = 'kn_server_db';
   const load = () => { try { return JSON.parse(loadStr(DB_KEY, '')) || null; } catch (e) { return null; } };
   const db = load() || {};
-  for (const k of ['users', 'profiles', 'runs', 'scores', 'rewards', 'houses']) db[k] = db[k] || {};
+  for (const k of ['users', 'profiles', 'runs', 'scores', 'rewards', 'houses', 'ach', 'stats']) db[k] = db[k] || {};
+  db.tgOutbox = db.tgOutbox || [];   // заглушка «бота»: что настоящий сервер отправил бы в Telegram (sendMessage)
   const commit = () => saveStr(DB_KEY, JSON.stringify(db));
 
   // тестовые жители: так приложение E-KNOT передало бы токен в ссылке (?token=demo)
@@ -2591,6 +2622,14 @@ const MockServer = (() => {
   const today = () => new Date().toISOString().slice(0, 10);
   const houseView = (u) => { const H = house(u.userId), prof = db.profiles[u.userId] || {}, score = houseScore(H);
     return { fixed: H.fixed, decor: H.decor, won: H.won, coins: prof.coins || 0, score, bonus: Math.floor(score / 10), claimable: H.claimDay !== today() && score > 0 }; };
+  // достижения: открывает только сервер; новое — сразу сообщением от бота (если игрок разрешил писать и вошёл через Telegram)
+  const stats = id => db.stats[id] || (db.stats[id] = { online: 0 });
+  const grant = (u, ids) => {
+    const got = db.ach[u.userId] || (db.ach[u.userId] = []), fresh = [];
+    for (const id of ids) if (ACH.some(a => a.id === id) && !got.some(g => g.id === id)) { got.push({ id, at: Date.now() }); fresh.push(id); }
+    if (fresh.length && u.tgWrite && u.tgId) db.tgOutbox.push({ chat_id: u.tgId, text: achTextMany(fresh.map(id => ACH.find(a => a.id === id)), u.lang), at: Date.now() });
+    return fresh;
+  };
   const unlocked = (u, n) => tourOpen(LEVELS[n - 1], house(u.userId)).ok;   // те же правила, что в игре (content.js)
   const FAKE_HOUSES = [['ЖК «Нұрлы»', 'Динара', 'c-17', 880], ['ЖК «Нұрлы»', 'Ерлан', 'c-17', 640], ['ЖК «Нұрлы»', 'Роза апа', 'c-17', 360],
     ['ЖК «Самал»', 'Нұрлан', 'c-04', 1250], ['ЖК «Самал»', 'Ольга', 'c-04', 520], ['ЖК «Көктем»', 'Бақыт', 'c-09', 1010], ['ЖК «Арай»', 'Асхат', 'c-21', 760]];
@@ -2608,7 +2647,7 @@ const MockServer = (() => {
         // Telegram: настоящий сервер проверяет подпись initData и contact токеном бота; заглушка верит на слово
         let tu = {}; try { tu = JSON.parse(new URLSearchParams(body.tg.initData).get('user') || '{}'); } catch (e) {}
         user = { userId: 'tg-' + (tu.id || hashStr(body.tg.initData).toString(36)), name: (tu.first_name || '').slice(0, 12) || null, phone: body.tg.phone || null,
-                 complex: { id: 'c-tg', name: Lp.complex || 'E-KNOT', city: 'Астана' }, apartment: null, guest: false, telegram: true };
+                 complex: { id: 'c-tg', name: Lp.complex || 'E-KNOT', city: 'Астана' }, apartment: null, guest: false, telegram: true, tgId: tu.id || null };
       }
       else if (t) user = { ...t, guest: false };
       else if (body.token) {
@@ -2623,6 +2662,7 @@ const MockServer = (() => {
       if (!user.guest) { user.level = Lp.level ?? null; user.title = Lp.title || null;
         // прогресс из приложения: туры до tour включительно уже пройдены
         if (Lp.tour != null && Lp.tour >= 0) { const H = house(user.userId); for (let i = 0; i <= Lp.tour; i++) if (!H.won.includes(LEVELS[i].id)) H.won.push(LEVELS[i].id); } }
+      user.lang = body.lang === 'ru' ? 'ru' : 'kz';
       const session = 's-' + user.userId;
       db.users[session] = user; db.profiles[user.userId] = db.profiles[user.userId] || null; commit();
       return { session, user };
@@ -2664,7 +2704,9 @@ const MockServer = (() => {
       const expert = !suspicious && LEVELS.every(l => (prof.quizBest[l.id] || 0) >= .8);
       if (expert && !db.rewards[u.userId].some(r => r.badge === 'zhkh_expert')) {
         reward = { tourId: 'quiz', points: 100, badge: 'zhkh_expert', status: u.guest ? 'needs_login' : 'sent', at: Date.now() }; db.rewards[u.userId].push(reward); }
-      commit(); return { coins, badge: expert ? 'zhkh_expert' : null, reward, suspicious, totalCoins: prof.coins, paidBefore };
+      const achQ = suspicious ? [] : [total >= 5 && first === total ? 'quiz_perfect' : null, LEVELS.every(l => prof.quizPaid[l.id]) ? 'quiz_all' : null].filter(Boolean);
+      const achievements = grant(u, achQ);
+      commit(); return { coins, badge: expert ? 'zhkh_expert' : null, reward, suspicious, totalCoins: prof.coins, paidBefore, achievements };
     },
     'POST /tours/finish'({ session, body }) {
       const u = me(session); const run = db.runs[body.runId];
@@ -2702,9 +2744,13 @@ const MockServer = (() => {
         reward = { tourId: tour.id, points: 50 + tour.n * 10, badge: tour.badge, badges: tour.badges || [tour.badge], status: u.guest ? 'needs_login' : 'sent', at: Date.now() };
         if (!u.guest) { db.rewards[u.userId].push(reward); prof.rewardsTotal = (prof.rewardsTotal || 0) + reward.points; }
       }
+      const st = stats(u.userId); st.online += online;
+      const achT = suspicious ? [] : [own >= 1 && 'first_yes', success && 'first_win', success && tour.id === 'L2' && 'chairman', st.online >= 10 && 'digital_10', st.online >= 50 && 'digital_50',
+        success && against === 0 && own >= 5 && 'no_against', success && tour.goal >= 51 && seconds <= 180 && 'fast', H.won.length >= LEVELS.length && 'all_tours'].filter(Boolean);
+      const achievements = grant(u, achT);
       run.finished = true;
       run.result = { signatures, own, online, against, abstain, turnout: out.turnout, need: out.need, success, first, score, best, newBest: score > prevBest, coins, totalCoins: prof.coins, reward, suspicious, problem: tour.problem,
-        badges: success && first ? (tour.badges || [tour.badge]) : [] };
+        badges: success && first ? (tour.badges || [tour.badge]) : [], achievements };
       commit();
       return run.result;
     },
@@ -2726,8 +2772,10 @@ const MockServer = (() => {
       if ((prof.coins || 0) < cost) err(402, 'no_money');
       prof.coins -= cost; (pi >= 0 ? H.fixed : H.decor).push(body.id);
       db.scores[u.userId] = { ...(db.scores[u.userId] || { name: prof.name || u.name || 'Ойыншы', complex: u.complex.id, best: 0 }), house: houseScore(H) };
-      commit(); return houseView(u);
+      const achievements = grant(u, [H.fixed.length >= 1 && pi >= 0 && 'first_fix', H.decor.length >= 3 && 'decor_3'].filter(Boolean));
+      commit(); return { ...houseView(u), achievements };
     },
+    'GET /achievements'({ session }) { const u = me(session); return { achievements: db.ach[u.userId] || [], total: ACH.length, tgWrite: !!u.tgWrite }; },
     // бонус дня в приложение — от того, насколько хорош дом
     'POST /house/claim'({ session }) {
       const u = me(session), H = house(u.userId), v = houseView(u);
@@ -2756,7 +2804,7 @@ const MockServer = (() => {
       return { scope, complexName: u.complex.name, top: list.slice(0, 8), mine: list.find(r => r.me) || null };
     },
     // Telegram: игрок разрешил/запретил боту писать ему (сертификаты, напоминания)
-    'POST /tg/write'({ session, body }) { const u = me(session); u.tgWrite = !!body.allowed; commit(); return { ok: true, allowed: u.tgWrite }; },
+    'POST /tg/write'({ session, body }) { const u = me(session); u.tgWrite = !!body.allowed; if (body.lang) u.lang = body.lang === 'ru' ? 'ru' : 'kz'; commit(); return { ok: true, allowed: u.tgWrite }; },
     'GET /rewards'({ session }) { const u = me(session); return { rewards: db.rewards[u.userId] || [], guest: u.guest }; },
   };
 
@@ -2814,7 +2862,7 @@ const API = {
     let deviceId = loadStr('kn_device', ''); if (!deviceId) { deviceId = 'g-' + Math.floor(Math.random() * 1e9); saveStr('kn_device', deviceId); }
     // токен из ссылки приложения: ?token=demo (или #demo — так работает и опубликованная страница)
     const token = LAUNCH.token, tg = await tgLogin();
-    const r = await request('POST', '/auth', { body: { token, deviceId, tg: tg && { initData: TG.initData, contact: tg.contact, phone: tg.phone }, launch: { name: LAUNCH.name, complex: LAUNCH.complex, level: LAUNCH.level, tour: LAUNCH.tour, title: LAUNCH.title } } });
+    const r = await request('POST', '/auth', { body: { token, deviceId, lang: LANG, tg: tg && { initData: TG.initData, contact: tg.contact, phone: tg.phone }, launch: { name: LAUNCH.name, complex: LAUNCH.complex, level: LAUNCH.level, tour: LAUNCH.tour, title: LAUNCH.title } } });
     this.session = r.session; this.user = r.user;
     if (TG && tgWriteOK()) this.tgWrite(true).catch(() => {});
     return { ...r.user, fromApp: !r.user.guest };
@@ -2830,7 +2878,8 @@ const API = {
   async quizFinish(b) { return request('POST', '/quiz/finish', { body: b }, 4); },
   async buy(id) { return request('POST', '/house/buy', { body: { id } }); },
   async claim() { return request('POST', '/house/claim'); },
-  async tgWrite(allowed) { return request('POST', '/tg/write', { body: { allowed: !!allowed } }); },
+  async tgWrite(allowed) { return request('POST', '/tg/write', { body: { allowed: !!allowed, lang: LANG } }); },
+  async achievements() { return request('GET', '/achievements'); },
 };
 
 // перенос старого сохранения (до появления заглушки сервера)
@@ -2841,7 +2890,7 @@ async function migrateOldSave() {
 }
 
 /* ---------- результат тура для приложения E-KNOT (docs/API.md, раздел 2) ---------- */
-const CLIENT_VERSION = '1.6.0';
+const CLIENT_VERSION = '1.7.0';
 function buildResult(scene, r) {
   const T = scene.tour, res = Object.values(scene.res);
   const thinking = res.filter(x => x.status === 'thinking').length, notReached = res.filter(x => ['unknown', 'away', 'noanswer'].includes(x.status)).length;
@@ -3764,6 +3813,14 @@ const ICONS = {}; for (const k of ['yes', 'no', 'thinking', 'away', 'noanswer', 
 let USER = null, SAVE = null;
 const DEFAULT_LOOK = { body: 'm', bottom: 'pants', skin: '#e3ad86', hair: 'short', hairCol: '#2b2420', top: 'hoodie', topCol: '#2f8577', hat: null };
 function persist() { API.save(SAVE).catch(() => toast(L(UI.tipT), L(UI.netSaveFail), 2400)); }
+// новые достижения от сервера — по очереди тостами (в Telegram их присылает сам сервер)
+const ACH_Q = []; let achBusy = false;
+function achShow(ids, delay = 0) {
+  for (const id of ids || []) { const a = ACH.find(x => x.id === id); if (a) ACH_Q.push(a); }
+  if (achBusy || !ACH_Q.length) return; achBusy = true;
+  setTimeout(function next() { const a = ACH_Q.shift(); if (!a) { achBusy = false; return; }
+    toast(L(UI.achNew), L(a), 3600); setTimeout(next, 3900); }, delay);
+}
 const NEW_SAVE = () => ({ created: false, coins: 0, tours: {}, trust: {} });
 // индикатор связи с сервером: крутится в углу, пока идёт запрос дольше 0,3 с
 let netShownAt = 0;
@@ -4734,6 +4791,7 @@ scenes.tour = {
       const n = this.signatures(), against = this.against(), ab = this.abstained(), out = voteOutcome(this.tour, n, against, ab);
       result = { signatures: n, own: n, against, abstain: ab, turnout: out.turnout, need: out.need, success: out.ok, coins: 0, score: null, offline: true };
     }
+    achShow(result.achievements, 2600);
     const T = this.tour.id, prev = SAVE.tours[T] || { tries: 0, best: 0, done: false };
     SAVE.tours[T] = { tries: prev.tries + 1, best: Math.max(prev.best, result.signatures), done: prev.done || result.success };
     if (result.totalCoins != null) SAVE.coins = result.totalCoins; persist();
@@ -5136,17 +5194,27 @@ scenes.leaderboard = {
   enter(d) { this.from = d && d.from; this.scope = 'house'; this.fetch(); setTouch({ act: L(UI.back) }); },
   fetch() {
     this.data = null; this.err = false; const scope = this.scope;
+    if (scope === 'ach') { API.achievements().then(r => { if (this.scope === 'ach') this.data = r; }).catch(() => { this.err = true; }); return; }
     API.leaderboard(scope).then(r => { if (this.scope === scope) this.data = r; }).catch(() => { this.err = true; });
   },
-  update() { if (hit('act') || hit('back')) irisTo(W / 2, 200, () => go('title')); { const dd = hit('left') ? 2 : hit('right') ? 1 : 0; if (dd) { const o = ['house', 'complex', 'city']; this.scope = o[(o.indexOf(this.scope) + dd) % 3]; this.fetch(); } } },
+  update() { if (hit('act') || hit('back')) irisTo(W / 2, 200, () => go('title')); { const dd = hit('left') ? 2 : hit('right') ? 1 : 0; if (dd) { if (this.scope !== 'ach') { const o = ['house', 'complex', 'city']; this.scope = o[(o.indexOf(this.scope) + dd) % 3]; } this.fetch(); } } },
   draw(dt) {
     drawNight(dt);
     frameBox(60, 10, 280, 206);
+    const D = this.data;
+    if (this.scope === 'ach') {
+      text(L(UI.achTitle), W / 2, 20, { align: 'center', col: '#f4f3ee' });
+      if (button(L(UI.back), W / 2, 196, 'alt')) { this.scope = 'house'; this.fetch(); }
+      if (D && !this.err) this.drawAch(D);
+      else if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
+      else text('…', W / 2, 100, { align: 'center', col: '#8792ad' });
+      return;
+    }
     text(L(UI.rating), W / 2, 20, { align: 'center', col: '#f4f3ee' });
     for (const [sc, lbl, cx] of [['house', UI.tabHouse, 118], ['complex', UI.tabComplex, 200], ['city', UI.tabCity, 282]])
       if (button(L(lbl), cx, 34, this.scope === sc ? 'primary' : 'off', { w: 80 }) && this.scope !== sc) { this.scope = sc; this.fetch(); }
-    const D = this.data;
-    if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
+    if (false) {}
+    else if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
     else if (!D) text('…', W / 2, 100, { align: 'center', col: '#8792ad' });
     else {
       if (USER.guest) wrapText(L(UI.guestNote), 260, 6).slice(0, 2).forEach((l, i) => text(l, W / 2, 53 + i * 7, { align: 'center', col: '#8792ad', size: 6 }));
@@ -5163,7 +5231,24 @@ scenes.leaderboard = {
       if (D.mine && !meIn) { text('···', W / 2, 68 + top.length * 14 - 3, { align: 'center', col: '#55607c' }); row(D.mine, 68 + top.length * 14 + 6); }
       if (!D.mine) text(L(UI.noScore), W / 2, 186, { align: 'center', col: '#8792ad', size: 6 });
     }
-    if (button(L(UI.back), W / 2, 196, 'alt')) irisTo(W / 2, 204, () => go(this.from === 'result' ? 'title' : 'title'));
+    if (button(L(UI.back), W / 2 - 48, 196, 'alt', { w: 88 })) irisTo(W / 2, 204, () => go('title'));
+    if (button(L(UI.tabAch), W / 2 + 48, 196, 'primary', { w: 88 })) { this.scope = 'ach'; this.fetch(); }
+  },
+  // жетістіктер: 2 колонки по 6, открытые — золотая медаль, закрытые — серые
+  drawAch(D) {
+    const got = new Set((D.achievements || []).map(a => a.id));
+    text(L(UI.achCount).replace('{n}', got.size).replace('{m}', ACH.length), W / 2, 31, { align: 'center', col: '#9fd9c2', size: 6 });
+    ACH.forEach((a, i) => {
+      const x = 70 + (i % 2) * 132, y = 41 + Math.floor(i / 2) * 23, on = got.has(a.id);
+      rect(x, y, 128, 21, on ? 'rgba(242,201,76,.12)' : 'rgba(255,255,255,.04)');
+      // медаль 10×10: лента + круг
+      rect(x + 4, y + 2, 2, 4, on ? '#ff6a45' : '#3a4258'); rect(x + 8, y + 2, 2, 4, on ? '#2f8577' : '#3a4258');
+      rect(x + 3, y + 6, 8, 8, on ? '#f2c94c' : '#4a5470'); rect(x + 5, y + 8, 4, 4, on ? '#fff1b0' : '#5c6784');
+      let t = L(a); while (textW(t, 6) > 110 && t.length > 4) t = t.slice(0, -2).trimEnd() + '…';
+      text(t, x + 15, y + 2, { col: on ? '#f4f3ee' : '#8792ad', size: 6 });
+      wrapText(L({ kz: a.dkz, ru: a.dru }), 110, 5).slice(0, 2).forEach((l, k) => text(l, x + 15, y + 9 + k * 6, { col: on ? '#cfd6e4' : '#55607c', size: 5 }));
+    });
+    if (TG && !USER.guest) text(L(UI.achTg), W / 2, 182, { align: 'center', col: D.tgWrite ? '#9fd9c2' : '#8792ad', size: 6 });
   },
 };
 
@@ -6057,7 +6142,7 @@ scenes.house = {
       this.anim = { id, t: 0 }; this.sel = null; sfx.stamp();
       setTimeout(() => { HOUSE_STATE = h; SAVE.coins = h.coins; persist(); }, 1300);
       const p = PROBLEMS.find(x => x.id === id);
-      setTimeout(() => { toast(L(UI.tipT), p ? L(UI.hFixedToast).replace('{p}', L(p.name)) : L(UI.hDecorToast), 3600); this.anim = null; }, 2800);
+      setTimeout(() => { toast(L(UI.tipT), p ? L(UI.hFixedToast).replace('{p}', L(p.name)) : L(UI.hDecorToast), 3600); this.anim = null; achShow(h.achievements, 3900); }, 2800);
     } catch (e) { toast(L(UI.tipT), L(e.code === 'no_money' ? UI.hNoMoney : UI.netFail), 2600); }
     this.busy = false;
   },
@@ -6552,7 +6637,7 @@ scenes.quiz = {
     if (this.state === 'end') return; this.state = 'end'; setTouch({});
     const sec = Math.round((Date.now() - this.startedAt) / 1000), ratio = this.total ? this.first / this.total : 0, title = ratio >= (this.cfg.titleThreshold ?? .8);
     let res = { coins: this.coins, badge: title ? 'zhkh_expert' : null, offline: true };
-    try { res = await API.quizFinish({ tourId: this.tourId, firstTry: this.first, second: this.second, hardFirst: this.hardFirst, total: this.total, wrong: this.wrong, trips: this.trips || 0, seconds: sec }); HOUSE_STATE = await API.house(); SAVE.coins = HOUSE_STATE.coins; } catch (e) {}
+    try { res = await API.quizFinish({ tourId: this.tourId, firstTry: this.first, second: this.second, hardFirst: this.hardFirst, total: this.total, wrong: this.wrong, trips: this.trips || 0, seconds: sec }); HOUSE_STATE = await API.house(); SAVE.coins = HOUSE_STATE.coins; achShow(res.achievements, 1500); } catch (e) {}
     // ≥ 80 % верных с первой попытки в квизе тура — +1 «дожатие» у Енота в этом туре
     if (this.tourId && ratio >= .8) { SAVE.quizBonus = SAVE.quizBonus || {}; SAVE.quizBonus[this.tourId] = true; }
     if (this.tourId) { SAVE.quizDone = SAVE.quizDone || {}; SAVE.quizDone[this.tourId] = Math.max(SAVE.quizDone[this.tourId] || 0, Math.round(ratio * 100)); }
