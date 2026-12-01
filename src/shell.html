@@ -53,6 +53,9 @@ body{height:100%;margin:0;background:var(--frame);color:var(--ink);overflow:hidd
 #nameBox label{font:10px var(--font-pixel);color:#2b2a33}
 #nameInput{font:14px var(--font-pixel);padding:8px 10px;width:min(320px,70vw);border:3px solid #1b1a21;background:#f4f3ee;color:#2b2a33;text-align:center}
 #nameInput:focus-visible{outline:3px solid var(--accent)}
+#homeBox{position:fixed;z-index:7;transform:translateX(-50%)}
+#homeInput{font:14px var(--font-pixel);border:3px solid #1b1a21;background:#f4f3ee;color:#2b2a33;text-align:left}
+#homeInput:focus-visible{outline:3px solid var(--accent)}
 #rotate{display:none;position:fixed;top:calc(8px + env(safe-area-inset-top, 0px));left:50%;transform:translateX(-50%);z-index:6;
   background:rgba(43,42,51,.92);border:1px solid var(--accent);color:var(--ink);font:9px/1.6 var(--font-pixel);padding:8px 12px;text-align:center;max-width:calc(100% - 32px)}
 @media (orientation:portrait){ .touch #rotate{display:block} }
@@ -78,6 +81,7 @@ body{height:100%;margin:0;background:var(--frame);color:var(--ink);overflow:hidd
 <body>
 <canvas id="bgfill" width="64" height="36" aria-hidden="true"></canvas>
 <div id="wrap"><canvas id="cv" aria-label="Игра «Көршілер»"></canvas></div>
+<div id="homeBox" hidden><input id="homeInput" maxlength="32" autocomplete="off" spellcheck="false" aria-label="ЖК"></div>
 <div id="nameBox" hidden><input id="nameInput" maxlength="12" autocomplete="off" spellcheck="false" aria-label="Имя героя"></div>
 <div id="rotate"></div>
 <button id="fs" aria-label="На весь экран"><svg viewBox="0 0 20 20"><path d="M2 7V2h5M13 2h5v5M18 13v5h-5M7 18H2v-5"/></svg></button>

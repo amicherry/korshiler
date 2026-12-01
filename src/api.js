@@ -84,19 +84,34 @@ const MockServer = (() => {
   const DB_KEY = 'kn_server_db';
   const load = () => { try { return JSON.parse(loadStr(DB_KEY, '')) || null; } catch (e) { return null; } };
   const db = load() || {};
-  for (const k of ['users', 'profiles', 'runs', 'scores', 'rewards', 'houses', 'ach', 'stats']) db[k] = db[k] || {};
+  for (const k of ['users', 'profiles', 'runs', 'scores', 'rewards', 'houses', 'ach', 'stats', 'homes', 'complexes']) db[k] = db[k] || {};
   db.tgOutbox = db.tgOutbox || [];   // заглушка «бота»: что настоящий сервер отправил бы в Telegram (sendMessage)
   const commit = () => saveStr(DB_KEY, JSON.stringify(db));
 
   // тестовые жители: так приложение E-KNOT передало бы токен в ссылке (?token=demo)
+  // ЖК, которые «уже есть» в E-KNOT (verified) — у настоящего сервера это база E-KNOT
+  const SEED_COMPLEXES = [
+    { id: 'c-17', name: 'ЖК «Нұрлы»', city: 'Астана', district: 'esil', verified: true }, { id: 'c-04', name: 'ЖК «Самал»', city: 'Астана', district: 'esil', verified: true },
+    { id: 'c-09', name: 'ЖК «Көктем»', city: 'Астана', district: 'almaty', verified: true }, { id: 'c-21', name: 'ЖК «Арай»', city: 'Астана', district: 'saryarka', verified: true },
+    { id: 'c-30', name: 'ЖК «Тұран»', city: 'Астана', district: 'nura', verified: true }, { id: 'c-40', name: 'ЖК «Алатау»', city: 'Алматы', district: 'bostandyk', verified: true },
+  ];
+  for (const c of SEED_COMPLEXES) db.complexes[c.id] = db.complexes[c.id] || c;
+  const cx = id => db.complexes[id] || null;
+  // тестовые жители: так приложение E-KNOT передало бы токен в ссылке (?token=demo)
   const TOKENS = {
-    demo:  { userId: 'u-1001', name: 'Әмина', complex: { id: 'c-17', name: 'ЖК «Нұрлы»', city: 'Астана' }, apartment: 13 },
-    demo2: { userId: 'u-1002', name: 'Арман', complex: { id: 'c-17', name: 'ЖК «Нұрлы»', city: 'Астана' }, apartment: 7 },
+    demo:  { userId: 'u-1001', name: 'Әмина', complex: cx('c-17'), apartment: 13 },
+    demo2: { userId: 'u-1002', name: 'Арман', complex: cx('c-17'), apartment: 7 },
   };
+  // база E-KNOT по номеру телефона: кто уже зарегистрирован в приложении. Для проверки — номера из списка и любой, что кончается на 00
+  const EKNOT_PHONES = { '77011234567': { name: 'Әмина', complex: 'c-17', apartment: 49 }, '77052223344': { name: 'Арман', complex: 'c-04', apartment: 12 } };
+  const eknotByPhone = ph => { const d = String(ph || '').replace(/\D/g, '').replace(/^8/, '7');
+    if (EKNOT_PHONES[d]) return EKNOT_PHONES[d];
+    return /00$/.test(d) ? { name: 'Тест', complex: 'c-21', apartment: 1 } : null; };
   // соседи и горожане для таблицы рекордов (как будто уже играли)
   const FAKE = [
     ['Динара', 'c-17', 1460], ['Ерлан', 'c-17', 1310], ['Роза апа', 'c-17', 980], ['Тимур', 'c-17', 870], ['Әсел', 'c-17', 640],
     ['Нұрлан', 'c-04', 1720], ['Ольга', 'c-04', 1180], ['Бақыт', 'c-09', 1590], ['Мадина', 'c-09', 1240], ['Асхат', 'c-21', 1390], ['Жанар', 'c-21', 760],
+    ['Серік', 'c-30', 1100], ['Гүлнар', 'c-30', 930], ['Айдос', 'c-40', 1510], ['Ирина', 'c-40', 1020],
   ];
   const err = (status, code) => { const e = new Error(code); e.status = status; e.code = code; throw e; };
   // дом игрока: отремонтированные проблемы, украшения, выигранные собрания, бонус дня
@@ -114,8 +129,17 @@ const MockServer = (() => {
     return fresh;
   };
   const unlocked = (u, n) => tourOpen(LEVELS[n - 1], house(u.userId)).ok;   // те же правила, что в игре (content.js)
-  const FAKE_HOUSES = [['ЖК «Нұрлы»', 'Динара', 'c-17', 880], ['ЖК «Нұрлы»', 'Ерлан', 'c-17', 640], ['ЖК «Нұрлы»', 'Роза апа', 'c-17', 360],
-    ['ЖК «Самал»', 'Нұрлан', 'c-04', 1250], ['ЖК «Самал»', 'Ольга', 'c-04', 520], ['ЖК «Көктем»', 'Бақыт', 'c-09', 1010], ['ЖК «Арай»', 'Асхат', 'c-21', 760]];
+  // рейтинг: очки игрока = лучший результат тура; очки ЖК = сумма лучших результатов его игроков (не больше 20 лучших) — так ЖК растёт, когда играют соседи
+  const TEAM = 20;
+  const players = () => [...FAKE.map(([name, complex, best], i) => ({ id: 'fake-' + i, name, complex, best })),
+    ...Object.entries(db.scores).filter(([id]) => !id.startsWith('g-')).map(([id, sc]) => ({ id, name: sc.name, complex: sc.complex, best: sc.best || 0 }))];
+  const teams = list => { const by = {};
+    for (const p of list) if (p.complex && cx(p.complex)) (by[p.complex] = by[p.complex] || []).push(p.best);
+    return Object.entries(by).map(([id, arr]) => ({ id, name: cx(id).name, players: arr.length, best: arr.sort((a, b) => b - a).slice(0, TEAM).reduce((a, b) => a + b, 0) })); };
+  const ranked = (rows, isMe) => rows.sort((a, b) => b.best - a.best).map((r, i) => ({ rank: i + 1, ...r, me: isMe(r) }));
+  // нормализация названия ЖК: «жк нурлы», «ЖК "Нұрлы"» и «Нурлы» — один ЖК
+  const normCx = s => String(s || '').toLowerCase().replace(/^\s*(жк|жилой комплекс|тұрғын үй кешені)\s*/i, '').replace(/[«»"'`.,]/g, '').replace(/\s+/g, ' ').trim()
+    .replace(/[әа]/g, 'а').replace(/[ғг]/g, 'г').replace(/[қк]/g, 'к').replace(/[ңн]/g, 'н').replace(/[өо]/g, 'о').replace(/[ұүу]/g, 'у').replace(/[һх]/g, 'х').replace(/[іи]/g, 'и');
   const me = token => {
     if (!token) err(401, 'no_session');
     const u = db.users[token]; if (!u) err(401, 'bad_session'); return u;
@@ -129,18 +153,22 @@ const MockServer = (() => {
       if (body.tg) {
         // Telegram: настоящий сервер проверяет подпись initData и contact токеном бота; заглушка верит на слово
         let tu = {}; try { tu = JSON.parse(new URLSearchParams(body.tg.initData).get('user') || '{}'); } catch (e) {}
-        user = { userId: 'tg-' + (tu.id || hashStr(body.tg.initData).toString(36)), name: (tu.first_name || '').slice(0, 12) || null, phone: body.tg.phone || null,
-                 complex: { id: 'c-tg', name: Lp.complex || 'E-KNOT', city: 'Астана' }, apartment: null, guest: false, telegram: true, tgId: tu.id || null };
+        // номер есть в E-KNOT — имя, ЖК и квартира оттуда; нет — имя из Telegram (никнейм), ЖК игрок выберет сам
+        const ek = eknotByPhone(body.tg.phone), uid = 'tg-' + (tu.id || hashStr(body.tg.initData).toString(36));
+        user = { userId: uid, phone: body.tg.phone || null, guest: false, telegram: true, tgId: tu.id || null, eknot: !!ek,
+                 name: ek ? ek.name : ((tu.first_name || tu.username || '').slice(0, 12) || null),
+                 complex: ek ? cx(ek.complex) : (db.homes[uid] ? cx(db.homes[uid]) : null), apartment: ek ? ek.apartment : null };
       }
-      else if (t) user = { ...t, guest: false };
+      else if (t) user = { ...t, guest: false, eknot: true };
       else if (body.token) {
         // любой другой токен — как будто его выдал сервер E-KNOT: имя и ЖК приходят параметрами запуска
         const cid = 'c-' + hashStr(Lp.complex || 'eknot').toString(36);
-        user = { userId: 'app-' + hashStr(body.token).toString(36), name: Lp.name || null, complex: { id: cid, name: Lp.complex || 'E-KNOT', city: 'Астана' }, apartment: null, guest: false };
+        db.complexes[cid] = db.complexes[cid] || { id: cid, name: Lp.complex || 'E-KNOT', city: 'Астана', district: null, verified: true };
+        user = { userId: 'app-' + hashStr(body.token).toString(36), name: Lp.name || null, complex: cx(cid), apartment: null, guest: false, eknot: true };
       }
       else {
         const gid = body.deviceId || ('g-' + Math.floor(Math.random() * 1e9));
-        user = { userId: gid, name: null, complex: { id: 'guest', name: null, city: 'Астана' }, apartment: null, guest: true };
+        user = { userId: gid, name: null, complex: db.homes[gid] ? cx(db.homes[gid]) : null, apartment: null, guest: true };
       }
       if (!user.guest) { user.level = Lp.level ?? null; user.title = Lp.title || null;
         // прогресс из приложения: туры до tour включительно уже пройдены
@@ -220,7 +248,7 @@ const MockServer = (() => {
       const prof = db.profiles[u.userId] || (db.profiles[u.userId] = {});
       prof.coins = (prof.coins || 0) + coins;
       const prevBest = (db.scores[u.userId] || {}).best || 0, best = Math.max(prevBest, score);
-      db.scores[u.userId] = { name: prof.name || u.name || 'Ойыншы', complex: u.complex.id, best };
+      db.scores[u.userId] = { name: prof.name || u.name || 'Ойыншы', complex: u.complex && u.complex.id, best };
       // бонусы в приложение — только вошедшим через E-KNOT и только за первую победу в туре
       let reward = null; db.rewards[u.userId] = db.rewards[u.userId] || [];
       if (success && !db.rewards[u.userId].some(r => r.tourId === tour.id)) {
@@ -254,7 +282,7 @@ const MockServer = (() => {
       } else err(404, 'no_item');
       if ((prof.coins || 0) < cost) err(402, 'no_money');
       prof.coins -= cost; (pi >= 0 ? H.fixed : H.decor).push(body.id);
-      db.scores[u.userId] = { ...(db.scores[u.userId] || { name: prof.name || u.name || 'Ойыншы', complex: u.complex.id, best: 0 }), house: houseScore(H) };
+      db.scores[u.userId] = { ...(db.scores[u.userId] || { name: prof.name || u.name || 'Ойыншы', complex: u.complex && u.complex.id, best: 0 }), house: houseScore(H) };
       const achievements = grant(u, [H.fixed.length >= 1 && pi >= 0 && 'first_fix', H.decor.length >= 3 && 'decor_3'].filter(Boolean));
       commit(); return { ...houseView(u), achievements };
     },
@@ -268,23 +296,47 @@ const MockServer = (() => {
       if (!u.guest) db.rewards[u.userId].push(reward);
       commit(); return { reward, house: houseView(u) };
     },
+    // рейтинг: complex — игроки моего ЖК; district и city — ЖК района и города (очки ЖК = сумма лучших результатов игроков)
     'GET /leaderboard'({ session, query }) {
-      const u = me(session);
-      if (query.scope === 'house') {   // лучший ЖК: по состоянию дома — из них выбирают победителей розыгрыша
-        const rows = FAKE_HOUSES.map(([complex, name, cid, best]) => ({ name: complex + ' · ' + name, best }));
-        const mineScore = houseScore(house(u.userId)); const nm = (db.profiles[u.userId] || {}).name || u.name || 'Ойыншы';
-        rows.push({ name: (u.complex.name || 'ЖК') + ' · ' + nm, best: mineScore, me: true });
-        rows.sort((a, b) => b.best - a.best);
-        const list = rows.map((r, i) => ({ rank: i + 1, name: r.name, best: r.best, me: !!r.me }));
-        return { scope: 'house', top: list.slice(0, 8), mine: list.find(r => r.me) };
+      const u = me(session), C = u.complex, scope = ['district', 'city'].includes(query.scope) ? query.scope : 'complex';
+      const home = C ? { id: C.id, name: C.name, city: C.city, district: C.district || null, verified: !!C.verified } : null;
+      const mine = r => r.id === u.userId || (r.id && C && r.id === C.id && scope !== 'complex');
+      if (scope === 'complex') {
+        // без ЖК — место среди всех игроков города, чтобы в итоге тура было что показать
+        const list = ranked(players().filter(p => C ? p.complex === C.id : true).map(p => ({ id: p.id, name: p.name, best: p.best })), r => r.id === u.userId);
+        const strip = r => ({ rank: r.rank, name: r.name, best: r.best, me: r.me });
+        return { scope, home, complexName: C && C.name, top: list.slice(0, 8).map(strip), mine: (list.find(r => r.me) && strip(list.find(r => r.me))) || null };
       }
-      const scope = query.scope === 'city' ? 'city' : 'complex';
-      const rows = FAKE.map(([name, complex, best]) => ({ name, complex, best }));
-      for (const [id, s] of Object.entries(db.scores)) rows.push({ ...s, me: id === u.userId });
-      let list = rows.filter(r => scope === 'city' || r.complex === u.complex.id || r.me);
-      list.sort((a, b) => b.best - a.best);
-      list = list.map((r, i) => ({ rank: i + 1, name: r.name, best: r.best, me: !!r.me }));
-      return { scope, complexName: u.complex.name, top: list.slice(0, 8), mine: list.find(r => r.me) || null };
+      if (!C) return { scope, home: null, needHome: true, top: [], mine: null };
+      const pool = players().filter(p => { const c = cx(p.complex); return c && c.city === C.city && (scope === 'city' || c.district === C.district); });
+      if (!pool.some(p => p.id === u.userId)) pool.push({ id: u.userId, name: '', complex: C.id, best: 0 });   // ещё не играл — его ЖК всё равно в списке
+      const list = ranked(teams(pool), r => r.id === C.id).map(r => ({ rank: r.rank, name: r.name, players: r.players, best: r.best, me: r.me }));
+      return { scope, home, top: list.slice(0, 8), mine: list.find(r => r.me) || null };
+    },
+    // справочник городов и районов
+    'GET /places'() { return { cities: PLACES.map(c => ({ id: c.id, kz: c.kz, ru: c.ru, districts: c.d.map(([id, kz, ru]) => ({ id, kz, ru })) })) }; },
+    // подсказки ЖК при вводе названия: сначала в том же районе
+    'GET /complexes'({ query }) {
+      const q = normCx(query.q), list = Object.values(db.complexes).filter(c => c.city === query.city && (!q || normCx(c.name).includes(q)));
+      list.sort((a, b) => (b.district === query.district) - (a.district === query.district) || b.verified - a.verified);
+      const cnt = id => players().filter(p => p.complex === id).length;
+      return { complexes: list.slice(0, 6).map(c => ({ id: c.id, name: c.name, district: c.district, verified: !!c.verified, players: cnt(c.id) })) };
+    },
+    // игрок сам выбирает ЖК (если его нет в E-KNOT): существующий по id или новый по названию
+    'PUT /home'({ session, body }) {
+      const u = me(session);
+      if (u.eknot && u.complex && u.complex.verified) err(409, 'from_eknot');   // ЖК из E-KNOT меняют в самом приложении
+      const city = placeCity(body.city); if (!city) err(400, 'bad_city');
+      const dist = city.d.length ? placeDistrict(city.id, body.district) : null; if (city.d.length && !dist) err(400, 'bad_district');
+      let c = body.complexId && cx(body.complexId);
+      if (c && c.city !== city.id) err(400, 'bad_complex');
+      if (!c) { const nm = String(body.complexName || '').trim().slice(0, 32); if (normCx(nm).length < 2) err(400, 'bad_name');
+        c = Object.values(db.complexes).find(x => x.city === city.id && normCx(x.name) === normCx(nm));
+        if (!c) { c = { id: 'u-' + hashStr(city.id + normCx(nm)).toString(36), name: /^жк\b/i.test(nm) ? nm : 'ЖК «' + nm.replace(/[«»"]/g, '') + '»', city: city.id, district: dist && dist.id, verified: false }; db.complexes[c.id] = c; } }
+      db.homes[u.userId] = c.id; u.complex = c;
+      if (db.scores[u.userId]) db.scores[u.userId].complex = c.id;
+      for (const k in db.users) if (db.users[k].userId === u.userId) db.users[k].complex = c;
+      commit(); return { complex: c };
     },
     // Telegram: игрок разрешил/запретил боту писать ему (сертификаты, напоминания)
     'POST /tg/write'({ session, body }) { const u = me(session); u.tgWrite = !!body.allowed; if (body.lang) u.lang = body.lang === 'ru' ? 'ru' : 'kz'; commit(); return { ok: true, allowed: u.tgWrite }; },
@@ -363,6 +415,9 @@ const API = {
   async claim() { return request('POST', '/house/claim'); },
   async tgWrite(allowed) { return request('POST', '/tg/write', { body: { allowed: !!allowed, lang: LANG } }); },
   async achievements() { return request('GET', '/achievements'); },
+  async places() { return request('GET', '/places'); },
+  async complexes(city, district, q) { return request('GET', '/complexes', { query: { city, district: district || '', q: q || '' } }); },
+  async setHome(b) { const r = await request('PUT', '/home', { body: b }); if (r && r.complex && typeof USER !== 'undefined' && USER) USER.complex = r.complex; return r; },
 };
 
 // перенос старого сохранения (до появления заглушки сервера)
@@ -373,7 +428,7 @@ async function migrateOldSave() {
 }
 
 /* ---------- результат тура для приложения E-KNOT (docs/API.md, раздел 2) ---------- */
-const CLIENT_VERSION = '1.7.0';
+const CLIENT_VERSION = '1.8.0';
 function buildResult(scene, r) {
   const T = scene.tour, res = Object.values(scene.res);
   const thinking = res.filter(x => x.status === 'thinking').length, notReached = res.filter(x => ['unknown', 'away', 'noanswer'].includes(x.status)).length;

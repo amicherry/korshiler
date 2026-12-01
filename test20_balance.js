@@ -10,7 +10,7 @@ const {chromium}=require('playwright'); const fs=require('fs');
    say = async()=>{}; sayPage = async()=>{}; wait = async()=>{}; tweenDoor = async()=>{}; toast = ()=>{}; pop = ()=>{};
    let R0 = null;
    ask = async(menu)=>{ const r=R0, A=r.A, ks=menu.map(m=>m.k);
-     if (Math.random() < NOISE) { const opts=['explain','facts','benefit','neighbors','listen']; return ks.indexOf(opts[Math.floor(Math.random()*opts.length)]); }
+     if (Math.random() < NOISE) { const opts=['explain','facts','benefit','neighbors','listen'].filter(k=>ks.includes(k)); if (opts.length) return ks.indexOf(opts[Math.floor(Math.random()*opts.length)]); }
      if (ks.includes('invite')) return ks.indexOf('invite');
      if (ks.includes('proxy')) return ks.indexOf(ks.includes('online') ? 'online' : 'proxy');
      if (A.onlineOk && !A.paperOnly && ks.includes('online') && Math.random() < ONL) return ks.indexOf('online');

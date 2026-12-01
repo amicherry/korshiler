@@ -62,7 +62,7 @@ const keys = {}, pressed = {};
 const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up',
   ArrowDown: 'down', KeyS: 'down', KeyE: 'act', Space: 'act', Enter: 'act', Escape: 'back', KeyB: 'ballot', Tab: 'ballot', KeyR: 'raccoon' };
 addEventListener('keydown', e => {
-  if (document.activeElement && document.activeElement.id === 'nameInput') { if (e.code === 'Enter') { pressed.act = true; } return; }
+  if (document.activeElement && ['nameInput', 'homeInput'].includes(document.activeElement.id)) { if (e.code === 'Enter') { pressed.act = true; } return; }
   const k = KEYMAP[e.code]; if (!k) return;
   if (!keys[k]) pressed[k] = true; keys[k] = true; e.preventDefault(); audioUnlock();
 });

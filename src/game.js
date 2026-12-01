@@ -186,7 +186,7 @@ scenes.title = {
     const fit = (s, w) => { if (textW(s, 6) <= w) return s; while (s.length > 1 && textW(s + '…', 6) > w) s = s.slice(0, -1); return s + '…'; };
     const ttl = USER.title ? (TITLES[USER.title] ? L(TITLES[USER.title]) : USER.title) : '';
     let who = nm ? L(UI.hello) + nm + '!' + (USER.level != null ? ' · ' + L(UI.lvShort) + USER.level : '') : '';
-    let sub = USER.guest ? L(UI.guestMode) : [USER.complex.name, USER.apartment ? L(UI.aptShort) + USER.apartment : '', ttl].filter(Boolean).join(' · ');
+    let sub = USER.guest ? L(UI.guestMode) : [USER.complex && USER.complex.name, USER.apartment ? L(UI.aptShort) + USER.apartment : '', ttl].filter(Boolean).join(' · ');
     bw = Math.min(196, Math.max(bw, textW(who, 6) + 4, textW(sub, 6) + 4)); who = fit(who, bw - 2); sub = fit(sub, bw - 2);
     frameBox(12, py, bw + 12, 104);
     if (who) text(who, 18, py + 6, { col: '#cfd6e4', size: 6 });
@@ -306,7 +306,7 @@ scenes.creator = {
     const name = (document.getElementById('nameInput').value || '').trim().slice(0, 12) || ['Төраға', 'Председатель', 'Chairman'][LI()];
     this.look.pants = this.look.bottomCol; this.look.skirtCol = this.look.bottomCol;
     SAVE.name = name; SAVE.look = this.look; SAVE.created = true; persist(); this.leave();
-    irisTo(100, 120, () => go(this.edit ? 'title' : 'prologue'));   // из меню — обратно в меню, в начале игры — в пролог
+    irisTo(100, 120, () => go(this.edit ? 'title' : !USER.guest && !USER.complex ? 'home' : 'prologue', { next: 'prologue' }));   // из меню — обратно в меню, в начале игры — в пролог
   },
   draw() {
     rect(0, 0, W, H, '#2a3348');
@@ -393,13 +393,13 @@ scenes.tour = {
     this.startedAt = Date.now();
     this.res = makeResidents(tour, hashStr(USER.userId + tour.id) + (SAVE.tours[tour.id]?.tries || 0));
     // каждый сделанный ремонт — доверие к председателю: соседи видят результат
-    const repaired = Math.min(5, HOUSE_STATE.fixed.length); for (const r of Object.values(this.res)) r.mood += repaired * 4 - (tour.scen === 'tariff' ? 10 : 0);   // повышать взнос не любит никто
+    const repaired = Math.min(5, HOUSE_STATE.fixed.length); for (const r of Object.values(this.res)) r.mood += repaired * 4 - (tour.scen === 'tariff' ? 5 : 0);   // повышать взнос не любит никто
     // кто-то откажет сразу на пороге (ворчуны — чаще); ремонты делают отказников реже
     // с собрания 2 (есть E-KNOT) часть соседей сама голосует в приложении — «за» или «против»
     const RR = rng(hashStr(USER.userId + tour.id) + 77 + (SAVE.tours[tour.id]?.tries || 0)), app = tour.n >= 2;
     for (const r of Object.values(this.res)) {
-      if (!(tour.id === 'L1' && ['48', '52'].includes(aptNo(r.apt))) && !r.A.renter && !r.A.notOwner && !r.A.noVote && RR() < (REFUSE[r.arch] || 0) * (1 - repaired * .1) * (tour.scen === 'tariff' ? 1.5 : 1)) r.refuser = true;
-      if (app && r.A.onlineOk && !r.A.paperOnly && !r.A.renter && !r.A.notOwner && RR() < .12) r.selfAt = tour.start + tour.duration * (.08 + RR() * .8);
+      if (!(tour.id === 'L1' && ['48', '52'].includes(aptNo(r.apt))) && !r.A.renter && !r.A.notOwner && !r.A.noVote && RR() < (REFUSE[r.arch] || 0) * (1 - repaired * .1) * (tour.scen === 'tariff' ? 1.2 : 1)) r.refuser = true;
+      if (app && r.A.onlineOk && !r.A.paperOnly && !r.A.renter && !r.A.notOwner && RR() < (tour.n <= 3 ? .22 : .12)) r.selfAt = tour.start + tour.duration * (.08 + RR() * .8);
     }
     this.app = app && !!SAVE.racIntro; this.onYes = 0; this.onNo = 0; this.onFlash = 0;
     // собрание 2: про E-KNOT рассказывает сосед Данияр — надо зайти к нему; до этого Енота нет
@@ -895,6 +895,9 @@ scenes.tour = {
     setTimeout(() => toast(L(UI.tipT), L(UI.goalDone), 4200), delay);
   },
   /* ---- енот E-KNOT: 4 действия по очереди (уведомление → обзвон → дожатие → чат дома), между применениями — пауза ---- */
+  racHelp() { if (!this.app || this.over || this.goalMet()) return 0;
+    const any = Object.values(this.res).some(r => ['unknown', 'thinking', 'away', 'noanswer'].includes(r.status) && !r.refuser && !r.A.noVote);
+    return any ? RAC_ACTS.filter(k => this.racReady(k).ok).length : 0; },
   racReady(k) { const R = this.rac, i = RAC_ACTS.indexOf(k); if (i > R.open) return { ok: false, why: 'locked' };
     if (k === 'redial' && R.bonus > 0) return { ok: true, bonus: true };
     const d = R.readyDay[k] - this.day(); return d > 0 ? { ok: false, why: 'wait', days: d } : { ok: true }; },
@@ -1205,12 +1208,17 @@ scenes.tour = {
     if (T.rule === 'quorum') { const k = clamp(o.turnout / T.quorum, 0, 1); rect(x0, 12, 40, 3, '#2b2a33'); rect(x0, 12, Math.round(40 * k), 3, o.turnout >= T.quorum ? '#4caf6e' : '#9fb0cc');
       text(`${o.turnout}/${T.quorum}`, x0 + 43, 10, { col: '#9fb0cc', size: 6 }); }
     // доля E-KNOT и онлайн-голоса
-    if (this.app) { const ox = 158, fl = this.onFlash > 0 && Math.floor(this.onFlash / 120) % 2;
+    const racHelp = this.racHelp(), blink = racHelp && !this.rac.menu && Math.floor(performance.now() / 380) % 2;
+    if (this.app) { const ox = 158, fl = (this.onFlash > 0 && Math.floor(this.onFlash / 120) % 2) || blink;
       rect(ox, 4, 6, 11, fl ? '#f4f3ee' : '#7fc4a8'); rect(ox + 1, 5, 4, 7, '#0e111c'); rect(ox + 2, 13, 2, 1, '#0e111c');
       text(`E-KNOT ${this.appShare()}%`, ox + 9, 3, { col: '#9fd9c2', size: 6 }); text('+' + this.onYes + ' −' + this.onNo, ox + 9, 11, { col: '#8792ad', size: 6 }); }
     if (button('?', 0, 1, 'alt', { left: 236, w: 14 }) && !DLG.open) { this.help = !this.help; this.rac.menu = false; this.ballot = false; }
     if (button(L(UI.ballot), 0, 1, 'dark', { left: 252 }) && !this.busy && !DLG.open) this.ballot = !this.ballot;
     if (this.app && button(L(UI.raccoon), 0, 1, this.rac.menu ? 'primary' : 'alt', { left: 338 }) && !this.busy && !DLG.open) { this.rac.menu = !this.rac.menu; if (this.rac.menu) toasts.length = 0; }
+    if (this.app && racHelp && !this.rac.menu) {   // E-KNOT готов помочь — жёлтая мигающая рамка вокруг кнопки и счётчик готовых действий
+      const bw = textW(L(UI.raccoon)) + 12, on = Math.floor(performance.now() / 380) % 2, col = on ? '#f2c94c' : 'rgba(242,201,76,.35)';
+      rect(336, 0, bw + 4, 2, col); rect(336, 17, bw + 4, 2, col); rect(336, 0, 2, 19, col); rect(336 + bw + 2, 0, 2, 19, col); }
+    if (this.app && racHelp && !this.rac.menu) { const bx = 338 + textW(L(UI.raccoon)) + 12 - 5; rect(bx - 1, -1, 9, 9, '#0b0c10'); rect(bx, 0, 7, 7, '#ff6a45'); text(String(racHelp), bx + 4, 1, { col: '#fff', size: 5, align: 'center' }); }
     const pend = Object.values(this.res).filter(r => r.status === 'online').length, papers = Object.values(this.res).filter(r => r.status === 'paper').length;
     let hy = 22; text(`${this.hero.floor}${L(UI.floor)}`, 8, hy, { col: '#f4f3ee', shadow: '#0b0c10', size: 6 });
     const obj = !this.goalMet() && this.objective();
@@ -1263,7 +1271,7 @@ scenes.tour = {
   },
 };
 const REFUSE = { obida: .35, grump: .4, business: .15, night: .1, mom: .04, apa: .04, ata: .03, teacher: .05, dad: .06, it: .08, novosel: .02 };
-const RAC_ACTS = ['notify', 'call', 'redial', 'chat'], RAC_PAUSE = { notify: 5, call: 7, redial: 5, chat: 7 };
+const RAC_ACTS = ['notify', 'call', 'redial', 'chat'], RAC_PAUSE = { notify: 4, call: 6, redial: 5, chat: 6 };
 // каналы, через которые голос собрало приложение E-KNOT (в протоколе — доля E-KNOT)
 const APP_VIA = ['online', 'notify', 'call', 'redial', 'chat', 'owner'];
 // внешность жильца: пол, возраст, причёска, седина, очки, борода, головной убор, одежда и цвета
@@ -1384,48 +1392,67 @@ scenes.result = {
    СЦЕНА: рейтинг — соседи по ЖК и весь город
    ============================================================ */
 scenes.leaderboard = {
-  enter(d) { this.from = d && d.from; this.scope = 'house'; this.fetch(); setTouch({ act: L(UI.back) }); },
+  enter(d) { this.from = d && d.from; this.scope = (d && d.scope) || 'complex'; this.fetch(); setTouch({ act: L(UI.back) }); },
   fetch() {
     this.data = null; this.err = false; const scope = this.scope;
     if (scope === 'ach') { API.achievements().then(r => { if (this.scope === 'ach') this.data = r; }).catch(() => { this.err = true; }); return; }
     API.leaderboard(scope).then(r => { if (this.scope === scope) this.data = r; }).catch(() => { this.err = true; });
   },
-  update() { if (hit('act') || hit('back')) irisTo(W / 2, 200, () => go('title')); { const dd = hit('left') ? 2 : hit('right') ? 1 : 0; if (dd) { if (this.scope !== 'ach') { const o = ['house', 'complex', 'city']; this.scope = o[(o.indexOf(this.scope) + dd) % 3]; } this.fetch(); } } },
+  update() { if (hit('act') || hit('back')) irisTo(W / 2, 200, () => go('title'));
+    const dd = hit('left') ? 2 : hit('right') ? 1 : 0;
+    if (dd && this.scope !== 'ach') { const o = ['complex', 'district', 'city']; this.scope = o[(o.indexOf(this.scope) + dd) % 3]; this.fetch(); } },
+  // «ЖК «Нұрлы» · Есіл ауданы, Астана»
+  homeLine(h) { if (!h) return ''; const c = placeCity(h.city), d = placeDistrict(h.city, h.district);
+    return [h.name, [d && L(d), c ? L(c) : h.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '); },
   draw(dt) {
     drawNight(dt);
     frameBox(60, 10, 280, 206);
     const D = this.data;
     if (this.scope === 'ach') {
       text(L(UI.achTitle), W / 2, 20, { align: 'center', col: '#f4f3ee' });
-      if (button(L(UI.back), W / 2, 196, 'alt')) { this.scope = 'house'; this.fetch(); }
+      if (button(L(UI.back), W / 2, 196, 'alt')) { this.scope = 'complex'; this.fetch(); }
       if (D && !this.err) this.drawAch(D);
       else if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
       else text('…', W / 2, 100, { align: 'center', col: '#8792ad' });
       return;
     }
     text(L(UI.rating), W / 2, 20, { align: 'center', col: '#f4f3ee' });
-    for (const [sc, lbl, cx] of [['house', UI.tabHouse, 118], ['complex', UI.tabComplex, 200], ['city', UI.tabCity, 282]])
-      if (button(L(lbl), cx, 34, this.scope === sc ? 'primary' : 'off', { w: 80 }) && this.scope !== sc) { this.scope = sc; this.fetch(); }
-    if (false) {}
-    else if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
+    for (const [sc, lbl, cx] of [['complex', UI.tabMyComplex, 118], ['district', UI.tabDistrict, 200], ['city', UI.tabCity, 282]])
+      if (button(L(lbl), cx, 30, this.scope === sc ? 'primary' : 'off', { w: 80 }) && this.scope !== sc) { this.scope = sc; this.fetch(); }
+    const home = USER.complex;
+    if (this.err) { text(L(UI.netFail), W / 2, 100, { align: 'center', col: '#e88a7a', size: 6 }); if (button(L(UI.retry), W / 2, 116, 'alt')) this.fetch(); }
     else if (!D) text('…', W / 2, 100, { align: 'center', col: '#8792ad' });
     else {
-      if (USER.guest) wrapText(L(UI.guestNote), 260, 6).slice(0, 2).forEach((l, i) => text(l, W / 2, 53 + i * 7, { align: 'center', col: '#8792ad', size: 6 }));
-      else if (this.scope === 'complex' && D.complexName) text(D.complexName, W / 2, 56, { align: 'center', col: '#9fd9c2', size: 6 });
-      const row = (r, y) => {
-        if (r.me) rect(72, y - 3, 256, 13, 'rgba(242,201,76,.18)');
-        const c = r.me ? '#f2c94c' : r.rank <= 3 ? '#f4f3ee' : '#cfd6e4';
-        text(String(r.rank), 84, y, { col: r.rank <= 3 ? ['#f2c94c', '#cfd6e4', '#d39a6a'][r.rank - 1] : '#8792ad', align: 'center' });
-        text(r.me ? r.name + ' (' + L(UI.you) + ')' : r.name, 100, y, { col: c });
-        text(String(r.best), 320, y, { col: c, align: 'right' });
-      };
-      const meIn = D.top.some(r => r.me), top = D.mine && !meIn ? D.top.slice(0, 7) : D.top;
-      top.forEach((r, i) => row(r, 68 + i * 14));
-      if (D.mine && !meIn) { text('···', W / 2, 68 + top.length * 14 - 3, { align: 'center', col: '#55607c' }); row(D.mine, 68 + top.length * 14 + 6); }
-      if (!D.mine) text(L(UI.noScore), W / 2, 186, { align: 'center', col: '#8792ad', size: 6 });
+      // где я: ЖК, район, город (✓ — подтверждено через E-KNOT)
+      if (USER.guest) wrapText(L(UI.guestNote), 260, 6).slice(0, 2).forEach((l, i) => text(l, W / 2, 50 + i * 7, { align: 'center', col: '#8792ad', size: 6 }));
+      else if (home) { let hl = this.homeLine(D.home || home); while (textW(hl, 6) > 250 && hl.length > 6) hl = hl.slice(0, -2).trimEnd() + '…';
+        text(hl, W / 2, 50, { align: 'center', col: '#9fd9c2', size: 6 }); if (home.verified) text('✓ ' + L(UI.homeEknot), W / 2, 58, { align: 'center', col: '#55607c', size: 5 }); }
+      else text(L(UI.homeNone), W / 2, 52, { align: 'center', col: '#e9b86a', size: 6 });
+      const teams = this.scope !== 'complex';
+      if (D.needHome && USER.guest) {}
+      else if (D.needHome) { wrapText(L(UI.homeHint), 240, 6).slice(0, 3).forEach((l, i) => text(l, W / 2, 92 + i * 9, { align: 'center', col: '#cfd6e4', size: 6 })); }
+      else {
+        if (teams) { text(L(UI.playersN).replace('{n}', '').replace(':', '').trim(), 268, 64, { col: '#55607c', size: 5, align: 'right' }); text(L(UI.ptsShort), 320, 64, { col: '#55607c', size: 5, align: 'right' }); }
+        const row = (r, y) => {
+          if (r.me) rect(72, y - 3, 256, 13, 'rgba(242,201,76,.18)');
+          const c = r.me ? '#f2c94c' : r.rank <= 3 ? '#f4f3ee' : '#cfd6e4';
+          text(String(r.rank), 84, y, { col: r.rank <= 3 ? ['#f2c94c', '#cfd6e4', '#d39a6a'][r.rank - 1] : '#8792ad', align: 'center' });
+          let nm = r.me && !teams ? r.name + ' (' + L(UI.you) + ')' : r.name; const maxW = teams ? 150 : 200;
+          while (textW(nm) > maxW && nm.length > 4) nm = nm.slice(0, -2).trimEnd() + '…';
+          text(nm, 100, y, { col: c });
+          if (teams) text(String(r.players), 268, y, { col: '#8792ad', align: 'right', size: 6 });
+          text(String(r.best), 320, y, { col: c, align: 'right' });
+        };
+        const meIn = D.top.some(r => r.me), top = D.mine && !meIn ? D.top.slice(0, 6) : D.top.slice(0, 7);
+        top.forEach((r, i) => row(r, 74 + i * 14));
+        if (D.mine && !meIn) { text('···', W / 2, 74 + top.length * 14 - 3, { align: 'center', col: '#55607c' }); row(D.mine, 74 + top.length * 14 + 6); }
+        if (!D.mine && !teams) text(L(UI.noScore), W / 2, 182, { align: 'center', col: '#8792ad', size: 6 });
+      }
     }
-    if (button(L(UI.back), W / 2 - 48, 196, 'alt', { w: 88 })) irisTo(W / 2, 204, () => go('title'));
-    if (button(L(UI.tabAch), W / 2 + 48, 196, 'primary', { w: 88 })) { this.scope = 'ach'; this.fetch(); }
+    if (button(L(UI.back), 112, 196, 'alt', { w: 82 })) irisTo(W / 2, 204, () => go('title'));
+    if (!USER.guest && !(home && home.verified && USER.eknot) && button(L(home ? UI.homeChange : UI.homePick), 200, 196, home ? 'alt' : 'primary', { w: 82 }))
+      irisTo(W / 2, 204, () => go('home', { next: 'leaderboard', scope: this.scope }));
+    if (button(L(UI.tabAch), 288, 196, 'primary', { w: 82 })) { this.scope = 'ach'; this.fetch(); }
   },
   // жетістіктер: 2 колонки по 6, открытые — золотая медаль, закрытые — серые
   drawAch(D) {
@@ -1442,6 +1469,78 @@ scenes.leaderboard = {
       wrapText(L({ kz: a.dkz, ru: a.dru }), 110, 5).slice(0, 2).forEach((l, k) => text(l, x + 15, y + 9 + k * 6, { col: on ? '#cfd6e4' : '#55607c', size: 5 }));
     });
     if (TG && !USER.guest) text(L(UI.achTg), W / 2, 182, { align: 'center', col: D.tgWrite ? '#9fd9c2' : '#8792ad', size: 6 });
+  },
+};
+
+// «Менің үйім»: город → район → ЖК (с подсказками уже играющих ЖК). Для тех, кого нет в E-KNOT
+scenes.home = {
+  enter(d) {
+    this.next = (d && d.next) || 'title'; this.scope = d && d.scope; const h = USER.complex;
+    this.city = (h && placeCity(h.city)) ? h.city : (TG ? 'Астана' : 'Астана'); this.dist = h && h.district || (placeCity(this.city).d[0] || [])[0] || null;
+    this.pick = h ? { id: h.id, name: h.name } : null; this.sug = []; this.qKey = ''; this.err = ''; this.busy = false; this.t = 0;
+    const box = document.getElementById('homeBox'), inp = document.getElementById('homeInput');
+    inp.value = h ? h.name : ''; inp.placeholder = L(UI.homeComplex); box.hidden = false; this.row = 0;
+    API.places().then(r => { if (r && r.cities) this.places = r.cities; }).catch(() => {});
+    setTouch({});
+  },
+  leave() { document.getElementById('homeBox').hidden = true; },
+  focus() { return { x: W / 2, y: 100 }; },
+  cityObj() { return placeCity(this.city); },
+  move(k, d) { if (k === 'city') { const i = PLACES.findIndex(c => c.id === this.city); this.city = PLACES[(i + d + PLACES.length) % PLACES.length].id;
+      this.dist = (this.cityObj().d[0] || [])[0] || null; this.pick = null; }
+    else { const ds = this.cityObj().d; if (!ds.length) return; const i = ds.findIndex(x => x[0] === this.dist); this.dist = ds[(i + d + ds.length) % ds.length][0]; }
+    sfx.select(); this.qKey = ''; },
+  update(dt) {
+    this.t += dt;
+    const box = document.getElementById('homeBox'), inp = document.getElementById('homeInput'), r = cv.getBoundingClientRect(), k = r.height / H;
+    box.style.left = (r.left + r.width * ((W / 2 + 36 + OX) / FW)) + 'px'; box.style.top = (r.top + k * 103) + 'px';
+    Object.assign(inp.style, { width: Math.round(k * 176) + 'px', height: Math.round(k * 13) + 'px', fontSize: Math.max(10, Math.round(k * 7)) + 'px',
+      padding: '0 ' + Math.round(k * 3) + 'px', borderWidth: Math.max(1, Math.round(k)) + 'px', boxSizing: 'border-box', lineHeight: '1' });
+    const typing = document.activeElement === inp;
+    if (!typing) { if (hit('up')) this.row = (this.row + 2) % 3; if (hit('down')) this.row = (this.row + 1) % 3;
+      if (this.row < 2) { if (hit('left')) this.move(this.row ? 'dist' : 'city', -1); if (hit('right')) this.move(this.row ? 'dist' : 'city', 1); }
+      if (hit('back')) this.close(); }
+    if (hit('act')) this.save();
+    if (this.pick && inp.value.trim() !== this.pick.name) this.pick = null;
+    // подсказки: раз в 0,4 с, если что-то поменялось
+    const key = this.city + '|' + this.dist + '|' + inp.value.trim();
+    if (key !== this.qKey && !this.qBusy) { this.qKey = key; this.qBusy = true;
+      setTimeout(() => API.complexes(this.city, this.dist, inp.value.trim()).then(r => { this.sug = (r.complexes || []).slice(0, 3); }).catch(() => {}).finally(() => { this.qBusy = false; }), 400); }
+  },
+  close() { irisTo(W / 2, 200, () => go(this.next === 'leaderboard' ? 'leaderboard' : this.next, { scope: this.scope })); },
+  async save() {
+    if (this.busy) return; const nm = document.getElementById('homeInput').value.trim();
+    if (!this.pick && nm.length < 2) { this.err = L(UI.homeNeed); sfx.error && sfx.error(); return; }
+    this.busy = true; this.err = '';
+    try { await API.setHome({ city: this.city, district: this.dist, complexId: this.pick && this.pick.id, complexName: nm }); sfx.select(); this.close(); }
+    catch (e) { this.err = e.code === 'from_eknot' ? L(UI.homeEknot) : L(UI.netFail); }
+    this.busy = false;
+  },
+  draw(dt) {
+    drawNight(dt); frameBox(60, 10, 280, 206);
+    text(L(UI.homeT), W / 2, 20, { align: 'center', col: '#f4f3ee' });
+    wrapText(L(UI.homeHint), 250, 6).slice(0, 3).forEach((l, i) => text(l, W / 2, 32 + i * 8, { align: 'center', col: '#8792ad', size: 6 }));
+    const C = this.cityObj(), D = placeDistrict(this.city, this.dist);
+    const rowUI = (i, y, lbl, val, k) => {
+      if (this.row === i) rect(70, y - 4, 260, 16, 'rgba(242,201,76,.13)');
+      text(lbl, 76, y, { col: this.row === i ? '#f2c94c' : '#cfd6e4', size: 6 });
+      if (k && button('◂', 0, y - 4, 'dark', { left: 156, w: 16 })) { this.row = i; this.move(k, -1); }
+      let v = val; while (textW(v, 6) > 130 && v.length > 4) v = v.slice(0, -2).trimEnd() + '…';
+      text(v, 245, y, { col: '#f4f3ee', size: 6, align: 'center' });
+      if (k && button('▸', 0, y - 4, 'dark', { left: 318, w: 16 })) { this.row = i; this.move(k, 1); }
+    };
+    rowUI(0, 64, L(UI.homeCity), L(C), 'city');
+    rowUI(1, 84, L(UI.homeDistrict), D ? L(D) : '—', C.d.length ? 'dist' : null);
+    text(L(UI.homeComplex), 76, 106, { col: this.row === 2 ? '#f2c94c' : '#cfd6e4', size: 6 });
+    // подсказки: ЖК, которые уже есть в этом городе (сначала — в этом районе)
+    if (this.sug.length) { text(L(UI.homeFound), 76, 126, { col: '#8792ad', size: 6 });
+      this.sug.forEach((c, i) => { const y = 136 + i * 15, sel = this.pick && this.pick.id === c.id;
+        let lb = c.name + (c.verified ? ' ✓' : '') + ' · ' + L(UI.playersN).replace('{n}', c.players);
+        while (textW(lb, 6) > 236 && lb.length > 6) lb = lb.slice(0, -2).trimEnd() + '…';
+        if (button(lb, W / 2, y, sel ? 'primary' : 'dark', { w: 250, left: 75 })) { this.pick = { id: c.id, name: c.name }; document.getElementById('homeInput').value = c.name; this.row = 2; } }); }
+    if (this.err) text(this.err, W / 2, 184, { align: 'center', col: '#e88a7a', size: 6 });
+    if (button(L(UI.homeLater), 140, 196, 'alt', { w: 100 })) this.close();
+    if (button(L(UI.homeSave), 260, 196, 'primary', { w: 100 })) this.save();
   },
 };
 
@@ -1463,6 +1562,7 @@ scenes.leaderboard = {
   SAVE.look = { ...DEFAULT_LOOK, ...(SAVE.look || {}) };
   try { HOUSE_STATE = await API.house(); SAVE.coins = HOUSE_STATE.coins; } catch (e) {}   // неполное сохранение не должно ломать отрисовку героя
   if (USER.name && !SAVE.name) SAVE.name = USER.name;
+  if (TG && USER.eknot) setTimeout(() => toast(L(UI.eknotHi), [USER.name, USER.complex && USER.complex.name].filter(Boolean).join(' · '), 3600), 900);
   document.getElementById('rotate').textContent = L(UI.rotate);
   go('title');
   requestAnimationFrame(frame);
