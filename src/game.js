@@ -718,6 +718,9 @@ scenes.tour = {
     const Ln = (k, src) => {
       if (k === 'story') { const c = this.complaint(r); if (c) return this.fmt(r, c); }
       let v = src !== undefined ? src : (sc && sc[k]) || A.lines[k] || GENERIC[k]; if (!v) return '';
+      // то, что уже отремонтировали, не упоминаем: убираем такие варианты, а если у реплики тура вариантов нет — берём обычную реплику жильца
+      if (Array.isArray(v)) { const ok = v.filter(l => !staleLine(this.fixed, l.top || l.low ? (l.top || l.low) : l)); v = ok.length ? ok : (GENERIC[k] || ok); if (!v.length) return ''; }
+      else if (staleLine(this.fixed, v)) { const alt = [].concat(A.lines[k] || [], GENERIC[k] || []).filter(l => l && !staleLine(this.fixed, l)); if (alt.length) v = alt; }
       if (!Array.isArray(v)) { if (v.top || v.low) { const top = r.floor === T.floors; v = (top && v.top) || (!top && v.low) || v; } return this.fmt(r, v); }
       if (['good', 'meh', 'bad'].includes(k)) { let i; do i = Math.floor(Math.random() * v.length); while (v.length > 1 && i === r.last[k]); r.last[k] = i; return this.fmt(r, v[i]); }
       let line = v[r.v % v.length]; const top = r.floor === T.floors;
@@ -750,7 +753,8 @@ scenes.tour = {
         await say(L(GENERIC.bye)); if (!['yes', 'paper'].includes(r.status)) r.status = 'thinking'; return this.endVisit(r);
       }
       // реплика героя: из сценария тура (объяснить / факты / выгода), остальное — общие фразы
-      const heroLine = (sc && sc.hero && sc.hero[c]) || { explain: UI.heroExplain, facts: UI.heroFacts, benefit: UI.heroBenefit, neighbors: UI.heroNeighbors, online: UI.heroOnline, listen: UI.heroListen }[c];
+      const genHero = { explain: UI.heroExplain, facts: UI.heroFacts, benefit: UI.heroBenefit, neighbors: UI.heroNeighbors, online: UI.heroOnline, listen: UI.heroListen }[c];
+      let heroLine = (sc && sc.hero && sc.hero[c]) || genHero; if (staleLine(this.fixed, heroLine)) heroLine = genHero;
       await this.heroSay(r, heroLine);
       if (c === 'online') {
         this.addTime(.5);

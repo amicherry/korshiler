@@ -3,6 +3,9 @@
 
 1) В ElevenLabs подобрать голос каждому герою, скопировать его Voice ID в voice/voices.json:
      {"grump": "...", "apa": "...", "hero": "..."}
+   Разные голоса для казахского и русского (чтобы казахский звучал без русского акцента):
+     {"apa": {"kz": "ID казахского голоса", "ru": "ID русского голоса"}}   или ключи "apa_kz" / "apa_ru".
+   Казахские голоса: Voice Library → фильтр Language: Kazakh (носители языка).
 2) Ключ — только в переменную окружения, в файлы и в чат не вставлять:
      Проще всего: скопировать .env.example в .env (в корне проекта) и вписать ключ после ELEVEN_API_KEY=
      .env в git не попадает. Или в терминале:
@@ -16,7 +19,9 @@
      python voice/ozvuchit.py voice/voice_lines.csv --only grump_init_no --force   # переозвучить одну строку
    Если у героя нет Voice ID в voices.json — его строки пропускаются (не ошибка), в конце будет список.
    Можно прервать (Ctrl+C) и запустить снова — продолжит с того места.
-   Модель: --model eleven_v3 (по умолчанию, как у Виталия) или другая, если на слух лучше.
+   Модель: --model eleven_v3 (по умолчанию, как у Виталия) или --model eleven_v4 (новее, точнее держит голос и язык).
+   Сначала послушать, потом тратить кредиты: --limit 3 --out sample — по 3 реплики на героя в папку sample/, out/ не трогает:
+     python voice/ozvuchit.py --all --lang kz --who apa,grump --limit 3 --out sample --force --model eleven_v4
 Если установлен ffmpeg — громкость выравнивается до −16 LUFS, тишина по краям обрезается, моно 44,1 кГц 128 кбит/с.
 """
 import re, time, argparse, csv, json, os, shutil, subprocess, sys
@@ -59,6 +64,8 @@ def main():
     ap.add_argument("--model", default="eleven_v3"); ap.add_argument("--only", default="")
     ap.add_argument("--dry", action="store_true"); ap.add_argument("--force", action="store_true")
     ap.add_argument("--no-tags", action="store_true", help="без эмоциональных тегов (если модель их не понимает)")
+    ap.add_argument("--limit", type=int, default=0, help="не больше N реплик на героя и язык (пробник)")
+    ap.add_argument("--out", default="out", help="папка для mp3 (для пробы: sample)")
     a = ap.parse_args()
     voices = json.load(open(os.path.join(HERE, "voices.json"), encoding="utf-8")) if os.path.exists(os.path.join(HERE, "voices.json")) else {}
     key = os.environ.get("ELEVEN_API_KEY") or read_env().get("ELEVEN_API_KEY")
@@ -69,17 +76,25 @@ def main():
     for r in rows:   # мужской герой из общей таблицы («hero») — в папку hero_m, героиня — в hero_f
         if r["герой"] == "hero": r["герой"] = "hero_m"
     if a.who: rows = [r for r in rows if r["герой"] in a.who.split(",")]
-    todo, chars, novoice, done = [], 0, {}, 0
+    todo, chars, novoice, done, per = [], 0, {}, 0, {}
+    def voice_for(who, lg):   # голос для языка: "apa_kz", {"apa": {"kz": …}} или общий "apa"
+        for k in (f"{who}_{lg}", who) + (("hero",) if who == "hero_m" else ()):
+            v = voices.get(k)
+            if isinstance(v, dict): v = v.get(lg) or v.get("all") or ""
+            if v: return v
+        return ""
     for r in rows:
         for lg in a.lang.split(","):
             sub = r["герой"] if r["герой"] in ("hero_f", "hero_m") else ""
-            out = os.path.join("out", lg, sub, r["id"] + ".mp3")
+            out = os.path.join(a.out, lg, sub, r["id"] + ".mp3")
             if os.path.exists(out) and not a.force: continue
-            vid = voices.get(r["герой"]) or (voices.get("hero") if r["герой"] == "hero_m" else "")
+            if a.limit and per.get((r["герой"], lg), 0) >= a.limit: continue
+            vid = voice_for(r["герой"], lg)
             if not vid: novoice[r["герой"]] = novoice.get(r["герой"], 0) + 1; continue
             if "{f}" in r[lg] or "{op}" in r[lg]: continue   # этаж/оператор меняются в игре — такие реплики не озвучиваем
             tag = "" if a.no_tags or r["герой"] in ("hero_f", "hero_m") else TAGS.get(r["ключ"], "")
             text = (tag + " " + re.sub(r"\(а\)", "а" if r["герой"] in FEMALE else "", r[lg].replace("{up}", UP[lg]))).strip(); chars += len(text); todo.append((r, lg, text, out, vid))
+            per[(r["герой"], lg)] = per.get((r["герой"], lg), 0) + 1
     print(f"к озвучке: {len(todo)} файлов, ≈{chars} символов (кредитов) · модель: {a.model}")
     if novoice: print("пропущено — нет Voice ID в voices.json:", ", ".join(f"{k} ({v})" for k, v in sorted(novoice.items())))
     if a.dry:

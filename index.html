@@ -952,6 +952,16 @@ const ACH_MSG_MANY = { kz: '🏆 Жаңа жетістіктер ({n}):\n{list}\
 const achTextMany = (as, lang) => as.length === 1 ? achText(as[0], lang)
   : ACH_MSG_MANY[lang === 'ru' ? 'ru' : 'kz'].replace('{n}', as.length).replace('{list}', as.map(a => '• ' + (lang === 'ru' ? a.ru + ' — ' + a.dru : a.kz + ' — ' + a.dkz)).join('\n'));
 
+// реплики про конкретную поломку: после ремонта жильцы о ней больше не говорят (game.js, Ln и варианты героя)
+const PROBLEM_RX = {
+  door: /домофон|подъезд\S* есі|дверь в подъезд|входн\S* двер|кіреберіс есі|есі\S* (мүлде )?жабылмайды|двер\S* (вообще )?не закрыва|есік ауыр|двер\S* тяж/i,
+  light: /шам\S* (жанбайды|жоқ)|свет не горит|в подъезде темно|ламп\S* мига|жыпылықта|фонарик|баспалдақ қараңғы|на лестнице темно|подъезд\S* қараңғы/i,
+  lift: /лифт\S* (істемейді|сынған|тұр|жұмыс істемейді)|лифт\S* не работа|лифт\S* слом|лифт\S* стоит/i,
+  roof: /төбеден|с потолка|крыш\S* теч|шатыр\S* ағ|шатырдан ағ/i,
+  basement: /егеуқұйрық|крыс|подвал\S* (пахн|воня|затоп)|жертөле\S* (иіс|су)/i,
+};
+const staleLine = (fixed, l) => { if (!l || !fixed || !fixed.size) return false; const t = (l.kz || '') + ' ' + (l.ru || '');
+  for (const id in PROBLEM_RX) if (fixed.has(id) && PROBLEM_RX[id].test(t)) return true; return false; };
 const PROBLEMS = [
   // обычный ремонт — председатель сам, за счёт сметы (без собрания). Цены — в тенге (решение 21.11.2026)
   { id: 'door', cost: 600000, pts: 120,
@@ -4606,6 +4616,9 @@ scenes.tour = {
     const Ln = (k, src) => {
       if (k === 'story') { const c = this.complaint(r); if (c) return this.fmt(r, c); }
       let v = src !== undefined ? src : (sc && sc[k]) || A.lines[k] || GENERIC[k]; if (!v) return '';
+      // то, что уже отремонтировали, не упоминаем: убираем такие варианты, а если у реплики тура вариантов нет — берём обычную реплику жильца
+      if (Array.isArray(v)) { const ok = v.filter(l => !staleLine(this.fixed, l.top || l.low ? (l.top || l.low) : l)); v = ok.length ? ok : (GENERIC[k] || ok); if (!v.length) return ''; }
+      else if (staleLine(this.fixed, v)) { const alt = [].concat(A.lines[k] || [], GENERIC[k] || []).filter(l => l && !staleLine(this.fixed, l)); if (alt.length) v = alt; }
       if (!Array.isArray(v)) { if (v.top || v.low) { const top = r.floor === T.floors; v = (top && v.top) || (!top && v.low) || v; } return this.fmt(r, v); }
       if (['good', 'meh', 'bad'].includes(k)) { let i; do i = Math.floor(Math.random() * v.length); while (v.length > 1 && i === r.last[k]); r.last[k] = i; return this.fmt(r, v[i]); }
       let line = v[r.v % v.length]; const top = r.floor === T.floors;
@@ -4638,7 +4651,8 @@ scenes.tour = {
         await say(L(GENERIC.bye)); if (!['yes', 'paper'].includes(r.status)) r.status = 'thinking'; return this.endVisit(r);
       }
       // реплика героя: из сценария тура (объяснить / факты / выгода), остальное — общие фразы
-      const heroLine = (sc && sc.hero && sc.hero[c]) || { explain: UI.heroExplain, facts: UI.heroFacts, benefit: UI.heroBenefit, neighbors: UI.heroNeighbors, online: UI.heroOnline, listen: UI.heroListen }[c];
+      const genHero = { explain: UI.heroExplain, facts: UI.heroFacts, benefit: UI.heroBenefit, neighbors: UI.heroNeighbors, online: UI.heroOnline, listen: UI.heroListen }[c];
+      let heroLine = (sc && sc.hero && sc.hero[c]) || genHero; if (staleLine(this.fixed, heroLine)) heroLine = genHero;
       await this.heroSay(r, heroLine);
       if (c === 'online') {
         this.addTime(.5);
